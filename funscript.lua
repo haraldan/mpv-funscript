@@ -1,7 +1,8 @@
--- Starts the mpv-funscript bridge (~/.local/bin/mpv-funscript) when a file with a matching
--- .funscript loads, and adds key bindings that adjust it. Files without a
--- script leave mpv untouched. Keys and steps are set in
--- ~/.config/mpv/script-opts/funscript.conf (see funscript.conf in the repo).
+-- Starts the mpv-funscript bridge when a file with a matching .funscript
+-- loads, and adds key bindings that adjust it. Files without a script leave
+-- mpv untouched. Installed as scripts/funscript/main.lua, with the bridge
+-- beside it. Keys and steps are set in script-opts/funscript.conf (see
+-- funscript.conf in the repo).
 local utils = require "mp.utils"
 local unpack = table.unpack or unpack
 
@@ -13,23 +14,25 @@ local opts = {
   offset_up = "Ctrl+]",
   offset_down = "Ctrl+[",
   mode = "Ctrl+m",
+  invert = "Ctrl+i",
   -- » and « are what AltGr+] and AltGr+[ type on US international
   contrast_up = "Alt+] »",
   contrast_down = "Alt+[ «",
-  intensity_step = 5,
+  intensity_step = 10,
   offset_step = 25,
   contrast_step = 0.1,
   contrast_window = 6,
 }
 require("mp.options").read_options(opts, "funscript")
 
-local bridge = os.getenv("HOME") .. "/.local/bin/mpv-funscript"
+local windows = package.config:sub(1, 1) == "\\"
+local bridge = utils.join_path(mp.get_script_directory() or "", "mpv-funscript.py")
 local started = false
 
 local function funscript_for(path)
   if not path or path:find("://") then return nil end
   local full = utils.join_path(mp.get_property("working-directory"), path)
-  local candidate = full:gsub("%.[^./]+$", "") .. ".funscript"
+  local candidate = full:gsub("%.[^./\\]+$", "") .. ".funscript"
   if utils.file_info(candidate) then return candidate end
 end
 
@@ -47,6 +50,7 @@ local bindings = {
   { "offset_up", "offset", opts.offset_step },
   { "offset_down", "offset", -opts.offset_step },
   { "mode", "mode" },
+  { "invert", "invert" },
   { "contrast_up", "contrast", opts.contrast_step },
   { "contrast_down", "contrast", -opts.contrast_step },
 }
@@ -54,13 +58,19 @@ local bindings = {
 local function start()
   local socket = mp.get_property("input-ipc-server")
   if socket == "" then
-    socket = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/mpv-funscript-" .. mp.get_property("pid") .. ".sock"
+    local name = "mpv-funscript-" .. mp.get_property("pid")
+    if windows then
+      socket = "\\\\.\\pipe\\" .. name
+    else
+      socket = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/" .. name .. ".sock"
+    end
     mp.set_property("input-ipc-server", socket)
   end
 
   mp.command_native_async({
     name = "subprocess",
-    args = { "uv", "run", "--quiet", "--script", bridge, socket, tostring(opts.contrast_window) },
+    -- uvw is uv without a console window
+    args = { windows and "uvw" or "uv", "run", "--quiet", "--script", bridge, socket, tostring(opts.contrast_window) },
     playback_only = false,
     detach = true,
   }, function() end)
