@@ -22,7 +22,7 @@ if sys.platform == "win32":
 else:
     STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mpv-funscript"
 SETTINGS_FILE = STATE_DIR / "settings.json"
-DEFAULTS = {"min": 0.0, "max": 1.0, "offset_ms": 0, "mode": "speed", "contrast": 1.0, "invert": False}
+DEFAULTS = {"min": 0.0, "max": 1.0, "offset_ms": 0, "mode": "position", "contrast": 1.0, "invert": False}
 # Stroke speed (funscript units per second) that counts as full intensity
 FULL_SPEED = 400
 TICK = 1 / 30
@@ -206,7 +206,8 @@ class Bridge:
         if name == "contrast":
             return f"Funscript contrast {s['contrast']:.1f}"
         if name == "invert":
-            return f"Funscript range {'inverted' if s['invert'] else 'normal'}"
+            note = " (position mode only)" if s["mode"] == "speed" else ""
+            return f"Funscript range {'inverted' if s['invert'] else 'normal'}{note}"
         return f"Funscript mode: {s['mode']}"
 
     def playback_ms(self):
@@ -226,8 +227,11 @@ class Bridge:
         if value is None:
             return 0.0
         s = self.settings
-        if s["invert"]:
-            # High script values give the minimum, low ones the maximum
+        # In position mode high positions normally give the minimum and low
+        # ones the maximum, the other way round when inverted. Speed always
+        # gives more intensity for faster movement.
+        flip = s["mode"] == "position" and not s["invert"]
+        if flip:
             value = 1 - value
         span = s["max"] - s["min"]
         intensity = s["min"] + value * span
@@ -239,7 +243,7 @@ class Bridge:
         mean = self.script.mean(t, s["mode"], self.contrast_window_ms)
         if mean is None:
             return intensity
-        if s["invert"]:
+        if flip:
             mean = 1 - mean
         mean = s["min"] + mean * span
         return min(max(mean + (intensity - mean) * s["contrast"], s["min"]), s["max"])

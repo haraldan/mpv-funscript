@@ -54,10 +54,12 @@ option. Bindings are also available as `script-binding funscript/<name>`
 (`max-up`, `max-down`, `min-up`, `min-down`, `offset-up`, `offset-down`, `mode`,
 `invert`, `contrast-up`, `contrast-down`).
 
-In **speed** mode intensity follows how fast the script moves (400 units/s is
-full); in **position** mode it follows the script's position. Either is scaled
-into the min–max range, or with the range **inverted**, mapped onto it the
-other way round: high values give the minimum, low ones the maximum.
+In **position** mode (the default) intensity follows the script's position; in
+**speed** mode it follows how fast the script moves (400 units/s is full).
+Speed is scaled into the min–max range, so faster movement vibrates harder.
+Position is mapped onto it the other way round: high positions give the
+minimum, low ones the maximum. With the range **inverted**, high positions give
+the maximum and low ones the minimum; inverting has no effect in speed mode.
 **Contrast** then scales the movement around its
 average over the surrounding seconds of script (`contrast_window`, 6 s by
 default): below 1 flattens it towards the scene's overall level (0 leaves only
