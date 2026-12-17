@@ -4,11 +4,13 @@
 #   .\install.ps1                  mpv's into its config folder (see below)
 #   .\install.ps1 -MpvDir <folder> mpv's into that config folder instead
 #   .\install.ps1 -SteamVR         also have SteamVR start the HereSphere bridge
+#   .\install.ps1 -StashApiKey <k> set the Stash API key the HereSphere bridge
+#                                  fetches scripts with (asked for if unset)
 #
 # The HereSphere bridge goes to %LOCALAPPDATA%\mpv-funscript\heresphere. Once
 # registered with SteamVR, every install registers the new copy again, which
 # needs SteamVR running.
-param([string]$MpvDir, [switch]$SteamVR)
+param([string]$MpvDir, [switch]$SteamVR, [string]$StashApiKey)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -51,6 +53,20 @@ $heresphere = Join-Path $env:LOCALAPPDATA "mpv-funscript\heresphere"
 New-Item -ItemType Directory -Force $heresphere | Out-Null
 Copy-Item heresphere-funscript.py, vr_overlay.py, bridge_core.py $heresphere
 $heresphereBridge = Join-Path $heresphere "heresphere-funscript.py"
+
+# Stash's API key goes in the HereSphere bridge's config, keeping what else is
+# there. Asked for only while none is set, so reinstalls don't ask again.
+$config = Join-Path $env:LOCALAPPDATA "mpv-funscript\heresphere.json"
+$settings = if (Test-Path $config) { Get-Content -Raw $config | ConvertFrom-Json } else { [pscustomobject]@{} }
+if (-not $StashApiKey -and -not $settings.stash_api_key) {
+    $secret = Read-Host -AsSecureString "Stash API key for HereSphere scripts (Stash: Settings > Security; Enter to skip)"
+    $StashApiKey = [Net.NetworkCredential]::new("", $secret).Password
+}
+if ($StashApiKey) {
+    $settings | Add-Member -Force stash_api_key $StashApiKey
+    [IO.File]::WriteAllText($config, ($settings | ConvertTo-Json -Depth 10) + "`n")
+    Write-Host "Saved the Stash API key in $config"
+}
 
 # Fetch the dependencies now, rather than on the first scripted video
 uv sync --quiet --script (Join-Path $dir "mpv-funscript.py")

@@ -43,6 +43,9 @@ CONFIG_DEFAULTS = {
     # Folders searched (with subfolders) for <video name>.funscript when there
     # is none beside the video
     "script_dirs": [],
+    # Stash's API key (Settings → Security), for fetching scripts from Stash
+    # when the stream URL HereSphere reports doesn't carry it
+    "stash_api_key": "",
     "intensity_step": 10,
     "offset_step": 25,
     "contrast_step": 0.1,
@@ -62,27 +65,37 @@ def load_config():
     return {key: saved.get(key, default) for key, default in CONFIG_DEFAULTS.items()}
 
 
-def stash_scene(resource):
-    """Scene id and script URL when the video streams from Stash, whose stream
-    URLs look like http://host:9999/scene/<id>/stream?apikey=..."""
+def stash_scene(resource, api_key):
+    """Scene id and script request when the video streams from Stash, whose
+    stream URLs look like http://host:9999/scene/<id>/stream?apikey=... (or,
+    from stash-vr, stream.mp4?...&signature=...). With api_key the request
+    authenticates with it; without, it reuses the stream URL's query, which
+    only works when that carries the API key."""
     if not resource:
         return None
     url = urlsplit(resource)
-    match = re.fullmatch(r"/scene/(\d+)/stream", url.path)
+    match = re.fullmatch(r"/scene/(\d+)/stream(?:\.\w+)?", url.path)
     if not match:
         return None
+    script_url = f"{url.scheme}://{url.netloc}/scene/{match[1]}/funscript"
+    if api_key:
+        return match[1], urllib.request.Request(script_url, headers={"ApiKey": api_key})
     query = f"?{url.query}" if url.query else ""
-    return match[1], f"{url.scheme}://{url.netloc}/scene/{match[1]}/funscript{query}"
+    return match[1], urllib.request.Request(script_url + query)
 
 
-def fetch_stash_script(scene, url):
+def fetch_stash_script(scene, request):
     """The scene's funscript from Stash, or None if it has none or Stash
-    can't be reached."""
+    can't be reached or won't let us in."""
     try:
-        with urllib.request.urlopen(url, timeout=STASH_TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=STASH_TIMEOUT) as response:
+            # Stash sends requests it doesn't accept to its login page
+            if urlsplit(response.geturl()).path == "/login":
+                log.warning("Stash wants a login for scene %s: set stash_api_key in %s", scene, CONFIG_FILE)
+                return None
             return response.read().decode("utf-8-sig")
     except urllib.error.HTTPError as e:
-        # The URL carries the API key, so it stays out of the log
+        # The URL can carry the API key, so it stays out of the log
         log.info("no script in Stash for scene %s: HTTP %d", scene, e.code)
     except (urllib.error.URLError, OSError) as e:
         log.warning("can't reach Stash for scene %s: %s", scene, getattr(e, "reason", e))
@@ -190,12 +203,12 @@ class HereSphereBridge(Bridge):
         from beside the video (both can take a while, so off the event loop)."""
         # Stash puts the scene's title last in the path
         title = re.split(r"[\\/]", path)[-1] if path else None
-        stash = stash_scene(resource)
+        stash = stash_scene(resource, self.config["stash_api_key"])
         log.info("video: %s", path or (f"Stash scene {stash[0]}" if stash else "?"))
         if stash:
-            scene, url = stash
+            scene, request = stash
             if scene not in self.stash_scripts:
-                text = await asyncio.to_thread(fetch_stash_script, scene, url)
+                text = await asyncio.to_thread(fetch_stash_script, scene, request)
                 if text is None:
                     text = await self.local_script_text(path)
                     if text is None:

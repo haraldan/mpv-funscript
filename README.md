@@ -110,9 +110,14 @@ be bound in SteamVR's controller bindings, under "Funscript for HereSphere".
 ## Finding the script
 
 Videos streamed from [Stash](https://stashapp.cc) get their script straight
-from Stash: HereSphere reports the stream URL, which carries the scene and
-the API key, and the bridge downloads `/scene/<id>/funscript` from the same
-server. Nothing to set up, and file names don't matter.
+from Stash: HereSphere reports the stream URL, which carries the scene, and
+the bridge downloads `/scene/<id>/funscript` from the same server, so file
+names don't matter. If Stash asks for a login, the bridge needs Stash's API
+key (Settings → Security): `install.ps1` asks for it while none is set, or
+takes it as `-StashApiKey <key>`, and saves it as `stash_api_key` in
+`heresphere.json` (below). Without it the bridge reuses the stream URL's
+query, which only works when that carries the API key; links from stash-vr
+are signed for the stream alone.
 
 Other videos, or a Stash scene whose script Stash can't serve, fall back to
 the path HereSphere reports. The script is looked for:
@@ -123,12 +128,13 @@ the path HereSphere reports. The script is looked for:
    subfolders.
 
 Both are set in `%LOCALAPPDATA%\mpv-funscript\heresphere.json`, along with
-the step sizes and contrast window (all optional):
+the Stash API key, step sizes and contrast window (all optional):
 
 ```json
 {
   "path_map": { "http://192.168.1.10:9999/videos/": "D:\\VR" },
   "script_dirs": ["D:\\Funscripts"],
+  "stash_api_key": "",
   "intensity_step": 10,
   "offset_step": 25,
   "contrast_step": 0.1,
